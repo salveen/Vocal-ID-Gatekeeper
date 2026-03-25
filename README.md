@@ -1,83 +1,32 @@
 # Vocal ID Gatekeeper
 
-> Voice biometric authentication system — like Face ID, but for your voice.
+Voice biometric authentication system — like Face ID, but for your voice.
 
-Enroll up to 5 voice profiles, then authenticate by speaking. When a matching voice is recognized, the door opens. Built with production practices: pretrained ECAPA-TDNN speaker embeddings, PostgreSQL + pgvector for similarity search, a full training pipeline for fine-tuning with ArcFace loss, and a clean Reflex-based UI.
+Enroll up to 5 voice profiles, then authenticate by speaking. When a matching voice is recognized, the door opens. Uses pretrained ECAPA-TDNN speaker embeddings, PostgreSQL + pgvector for similarity search, and includes a training pipeline for fine-tuning with ArcFace loss.
 
 ---
-
-## Architecture
-
-```
-┌──────────────────────────────────────────────────────────┐
-│  Browser (Reflex UI)                                     │
-│  ┌─────────────┐  ┌──────────────┐  ┌────────────────┐  │
-│  │   Enroll     │  │ Authenticate │  │   Manage       │  │
-│  │   Page       │  │    Page      │  │   Profiles     │  │
-│  └──────┬───────┘  └──────┬───────┘  └────────┬───────┘  │
-│         │  MediaRecorder  │  JS Audio          │         │
-└─────────┼─────────────────┼────────────────────┼─────────┘
-          │                 │                    │
-          ▼                 ▼                    ▼
-┌──────────────────────────────────────────────────────────┐
-│  Python Backend                                          │
-│                                                          │
-│  ┌─────────────────────────┐   ┌───────────────────────┐ │
-│  │  Audio Processor        │   │  REST API (FastAPI)   │ │
-│  │  - Decode (WAV/WebM)    │   │  POST /api/enroll     │ │
-│  │  - Resample to 16kHz    │   │  POST /api/authenticate│ │
-│  │  - Silero VAD           │   │  GET  /api/profiles   │ │
-│  │  - Validate             │   │  DELETE /api/profiles  │ │
-│  └──────────┬──────────────┘   └───────────────────────┘ │
-│             ▼                                            │
-│  ┌─────────────────────────┐   ┌───────────────────────┐ │
-│  │  Voice Encoder          │   │  Door Controller      │ │
-│  │  ECAPA-TDNN (SpeechBrain)│   │  (Simulated / GPIO   │ │
-│  │  192-dim embeddings     │   │   / MQTT / REST)      │ │
-│  └──────────┬──────────────┘   └───────────────────────┘ │
-│             ▼                                            │
-│  ┌─────────────────────────┐                             │
-│  │  Similarity Engine      │                             │
-│  │  Cosine similarity      │                             │
-│  │  Threshold = 0.75       │                             │
-│  └──────────┬──────────────┘                             │
-│             ▼                                            │
-│  ┌─────────────────────────┐                             │
-│  │  PostgreSQL + pgvector  │                             │
-│  │  Voice embeddings       │                             │
-│  │  Auth logs              │                             │
-│  └─────────────────────────┘                             │
-└──────────────────────────────────────────────────────────┘
-```
 
 ## Project Structure
 
 ```
 Vocal-ID-Gatekeeper/
-├── pyproject.toml                 # Dependencies & build config
+├── requirements.txt               # Python dependencies
 ├── rxconfig.py                    # Reflex configuration
-├── docker-compose.yml             # PostgreSQL + pgvector + app
-├── Dockerfile                     # Multi-stage build
-├── alembic.ini                    # Migration config
-├── alembic/                       # Database migrations
-│   ├── env.py
-│   └── versions/
+├── docker-compose.yml             # PostgreSQL + pgvector
 ├── assets/
-│   └── recorder.js                # Browser audio recording (MediaRecorder API)
+│   └── recorder.js                # Browser audio recording
 ├── vocal_id_gatekeeper/
-│   ├── config.py                  # Pydantic settings (env vars)
+│   ├── config.py                  # Hardcoded settings
 │   ├── vocal_id_gatekeeper.py     # Reflex app entry point
 │   ├── core/
 │   │   ├── audio_processor.py     # Decode, resample, VAD, validate
 │   │   ├── voice_encoder.py       # ECAPA-TDNN embedding extraction
 │   │   ├── similarity.py          # Cosine similarity + auth decision
-│   │   └── door_controller.py     # Abstract + simulated door lock
+│   │   └── door_controller.py     # Simulated door lock
 │   ├── db/
 │   │   ├── models.py              # SQLAlchemy models (VoiceProfile, AuthLog)
 │   │   ├── session.py             # Async session factory
 │   │   └── repository.py          # CRUD + pgvector nearest-neighbor search
-│   ├── api/
-│   │   └── routes.py              # FastAPI REST endpoints
 │   ├── pages/
 │   │   ├── enroll.py              # Voice enrollment UI
 │   │   ├── authenticate.py        # Voice authentication UI
@@ -92,35 +41,28 @@ Vocal-ID-Gatekeeper/
 │       ├── losses.py              # ArcFace loss implementation
 │       ├── train.py               # Fine-tuning script
 │       └── evaluate.py            # EER evaluation
-├── scripts/
-│   └── download_model.py          # Download pretrained ECAPA-TDNN
-└── tests/
-    ├── conftest.py
-    ├── test_audio_processor.py
-    ├── test_similarity.py
-    ├── test_door_controller.py
-    ├── test_losses.py
-    └── test_api.py
+└── scripts/
+    └── download_model.py          # Download pretrained ECAPA-TDNN
 ```
 
-## Quick Start
+## Setup
 
 ### Prerequisites
 
 - Python 3.11+
-- PostgreSQL 16+ with [pgvector](https://github.com/pgvector/pgvector) extension
-- ffmpeg (for audio decoding)
+- Docker (for PostgreSQL + pgvector)
+- ffmpeg (`brew install ffmpeg` on macOS)
 
-### 1. Start PostgreSQL with pgvector
+### 1. Start the database
 
 ```bash
-docker compose up db -d
+docker compose up -d
 ```
 
 ### 2. Install dependencies
 
 ```bash
-pip install -e ".[dev]"
+pip install -r requirements.txt
 ```
 
 ### 3. Download the pretrained model
@@ -129,104 +71,35 @@ pip install -e ".[dev]"
 python scripts/download_model.py
 ```
 
-### 4. Initialize the database
-
-```bash
-# Option A: Auto-create tables on startup (built-in)
-# Option B: Use Alembic
-alembic upgrade head
-```
-
-### 5. Run the app
+### 4. Run the app
 
 ```bash
 reflex run
 ```
 
-Open http://localhost:3000 in your browser.
-
-### 6. Run the REST API standalone (optional)
-
-```bash
-uvicorn vocal_id_gatekeeper.api.routes:api_app --host 0.0.0.0 --port 8000
-```
-
-API docs at http://localhost:8000/api/docs
+Open http://localhost:3000. Tables are created automatically on first startup.
 
 ---
 
-## Docker (full stack)
+## How It Works
 
-```bash
-docker compose up --build
-```
+1. **Enrollment**: Record your voice 3 times. Each recording is preprocessed (resampled to 16kHz, silence removed via Silero VAD). The ECAPA-TDNN model extracts a 192-dim speaker embedding from each. The 3 embeddings are averaged and L2-normalized, then stored in PostgreSQL via pgvector.
 
-This starts PostgreSQL + pgvector and the application.
+2. **Authentication**: Speak into the mic. Same preprocessing + embedding pipeline. The embedding is compared against all enrolled profiles using cosine similarity. If cosine distance ≤ 0.25 (similarity ≥ 0.75), access is granted.
 
----
-
-## Configuration
-
-All settings are controlled via environment variables (prefix `VIG_`) or a `.env` file:
-
-| Variable | Default | Description |
-|---|---|---|
-| `VIG_DATABASE_URL` | `postgresql+asyncpg://vocal:vocal@localhost:5432/vocal_id` | Async DB connection |
-| `VIG_SIMILARITY_THRESHOLD` | `0.25` | Cosine distance threshold (lower = stricter) |
-| `VIG_MAX_VOICE_PROFILES` | `5` | Maximum enrolled voice profiles |
-| `VIG_ENROLLMENT_RECORDINGS` | `3` | Number of recordings per enrollment |
-| `VIG_DOOR_CONTROLLER_TYPE` | `simulated` | Door controller backend |
-| `VIG_DOOR_AUTO_CLOSE_SEC` | `5.0` | Auto-close delay (seconds) |
-| `VIG_MODEL_SOURCE` | `speechbrain/spkrec-ecapa-voxceleb` | Pretrained model |
-
-See `.env.example` for the full list.
-
----
-
-## REST API
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/api/enroll` | Enroll a voice (multipart: `label` + `audio` file) |
-| `POST` | `/api/authenticate` | Authenticate a voice (multipart: `audio` file) |
-| `GET` | `/api/profiles` | List all enrolled profiles |
-| `DELETE` | `/api/profiles/{id}` | Delete a profile |
-| `GET` | `/api/door/status` | Get door lock status |
-
-### Examples
-
-```bash
-# Enroll
-curl -X POST http://localhost:8000/api/enroll \
-  -F "label=Alice" \
-  -F "audio=@recording.wav"
-
-# Authenticate
-curl -X POST http://localhost:8000/api/authenticate \
-  -F "audio=@test_voice.wav"
-
-# List profiles
-curl http://localhost:8000/api/profiles
-
-# Delete profile
-curl -X DELETE http://localhost:8000/api/profiles/1
-
-# Door status
-curl http://localhost:8000/api/door/status
-```
+3. **Door Control**: A simulated door controller logs open/close actions and auto-closes after 5 seconds.
 
 ---
 
 ## Training Pipeline
 
-Fine-tune the ECAPA-TDNN model on custom speaker data for better accuracy in your environment.
+Fine-tune the ECAPA-TDNN model on custom speaker data.
 
 ### 1. Prepare data from videos
 
 ```python
 from vocal_id_gatekeeper.training.data_prep import prepare_dataset_from_videos
 
-# Extracts audio, runs speaker diarization, and saves per-speaker segments
 speaker_files = prepare_dataset_from_videos(
     video_dir="raw_videos/",
     output_dir="training_data/",
@@ -256,51 +129,13 @@ print(f"EER: {results['eer_pct']}%")
 
 ---
 
-## How It Works
-
-1. **Enrollment**: User records their voice 3 times. Each recording is preprocessed (resampled to 16kHz, silence removed via Silero VAD). The ECAPA-TDNN model extracts a 192-dimensional speaker embedding from each recording. The 3 embeddings are averaged and L2-normalized to create a robust voice profile, which is stored in PostgreSQL via pgvector.
-
-2. **Authentication**: User speaks into the microphone. The audio goes through the same preprocessing and embedding pipeline. The resulting embedding is compared against all enrolled profiles using cosine similarity. If the best match has cosine distance ≤ 0.25 (similarity ≥ 0.75), access is granted and the door opens.
-
-3. **Door Control**: An abstract `DoorController` interface supports pluggable backends. The included `SimulatedDoorController` logs actions and auto-closes after a configurable timeout. Implement `DoorController` for your hardware (GPIO relay, MQTT, REST webhook).
-
----
-
-## Tests
-
-```bash
-# Unit tests (no DB required)
-pytest tests/ -v
-
-# With PostgreSQL running (for integration tests)
-pytest tests/ -v --no-header
-```
-
----
-
 ## Key Technical Decisions
 
 | Decision | Rationale |
 |---|---|
-| **ECAPA-TDNN** over WavLM/wav2vec2 | Purpose-built for speaker verification, 192-dim (smaller), ~25MB model, excellent OOB performance on VoxCeleb |
-| **ArcFace loss** for fine-tuning | Best angular margin loss for discriminative embeddings; proven in face/speaker verification |
-| **Cosine similarity ≥ 0.75** threshold | SpeechBrain's recommended threshold; configurable per deployment |
-| **3 recordings per enrollment** | Averaged embedding is more robust against recording variance |
+| **ECAPA-TDNN** | Purpose-built for speaker verification, 192-dim embeddings, ~25MB model |
+| **ArcFace loss** | Best angular margin loss for discriminative speaker embeddings |
+| **Cosine similarity ≥ 0.75** | SpeechBrain's recommended threshold |
+| **3 recordings per enrollment** | Averaged embedding is more robust |
 | **Silero VAD** | Torch-native, no C dependencies, fast and accurate |
-| **pgvector** | Production-grade vector storage; no index needed for ≤5 profiles |
-| **Simulated door controller** | Abstract interface allows drop-in hardware integration |
-
----
-
-## Security Considerations
-
-- **No anti-spoofing in v1**: A recording of someone's voice could bypass authentication. Production deployments should add liveness detection.
-- **No TLS by default**: Use a reverse proxy (nginx, Caddy) for HTTPS in production.
-- **Embeddings are biometric data**: Treat the database as sensitive. Use encryption at rest.
-- **Rate limiting**: Not included. Add via middleware or reverse proxy for production.
-
----
-
-## License
-
-MIT
+| **pgvector** | Vector similarity search in PostgreSQL |

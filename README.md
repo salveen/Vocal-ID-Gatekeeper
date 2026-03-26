@@ -15,6 +15,9 @@ Vocal-ID-Gatekeeper/
 ├── docker-compose.yml             # PostgreSQL + pgvector
 ├── assets/
 │   └── recorder.js                # Browser audio recording
+├── data_preparation.ipynb         # Video → per-speaker audio segments
+├── training.ipynb                 # Fine-tune ECAPA-TDNN with ArcFace loss
+├── evaluation.ipynb               # Compute EER and plot results
 ├── vocal_id_gatekeeper/
 │   ├── config.py                  # Hardcoded settings
 │   ├── vocal_id_gatekeeper.py     # Reflex app entry point
@@ -31,16 +34,10 @@ Vocal-ID-Gatekeeper/
 │   │   ├── enroll.py              # Voice enrollment UI
 │   │   ├── authenticate.py        # Voice authentication UI
 │   │   └── manage.py              # Profile management UI
-│   ├── state/
-│   │   ├── enroll_state.py        # Enrollment state management
-│   │   ├── auth_state.py          # Authentication state management
-│   │   └── manage_state.py        # Profile management state
-│   └── training/
-│       ├── data_prep.py           # Video → audio, speaker diarization
-│       ├── dataset.py             # PyTorch Dataset with augmentation
-│       ├── losses.py              # ArcFace loss implementation
-│       ├── train.py               # Fine-tuning script
-│       └── evaluate.py            # EER evaluation
+│   └── state/
+│       ├── enroll_state.py        # Enrollment state management
+│       ├── auth_state.py          # Authentication state management
+│       └── manage_state.py        # Profile management state
 └── scripts/
     └── download_model.py          # Download pretrained ECAPA-TDNN
 ```
@@ -91,41 +88,17 @@ Open http://localhost:3000. Tables are created automatically on first startup.
 
 ---
 
-## Training Pipeline
+## Training Pipeline (Notebooks)
 
-Fine-tune the ECAPA-TDNN model on custom speaker data.
+The training pipeline lives in three Jupyter notebooks in the project root. Open them in VS Code or JupyterLab and run cell by cell.
 
-### 1. Prepare data from videos
+| Notebook | What it does |
+|---|---|
+| **data_preparation.ipynb** | Takes raw videos, extracts audio with ffmpeg, runs speaker diarization (pyannote), and splits into per-speaker WAV segments |
+| **training.ipynb** | Loads the segments, builds a PyTorch Dataset with augmentation, fine-tunes ECAPA-TDNN using ArcFace loss, saves the best checkpoint |
+| **evaluation.ipynb** | Computes speaker embeddings, generates same/different speaker pairs, calculates Equal Error Rate (EER), and plots score distributions + ROC curve |
 
-```python
-from vocal_id_gatekeeper.training.data_prep import prepare_dataset_from_videos
-
-speaker_files = prepare_dataset_from_videos(
-    video_dir="raw_videos/",
-    output_dir="training_data/",
-    hf_token="hf_...",  # HuggingFace token for pyannote
-)
-```
-
-### 2. Fine-tune with ArcFace loss
-
-```bash
-python -m vocal_id_gatekeeper.training.train training_data/ \
-    --output-dir fine_tuned_model \
-    --epochs 20 \
-    --batch-size 32 \
-    --lr 1e-4 \
-    --margin 0.5
-```
-
-### 3. Evaluate (EER)
-
-```python
-from vocal_id_gatekeeper.training.evaluate import evaluate_directory
-
-results = evaluate_directory("training_data/")
-print(f"EER: {results['eer_pct']}%")
-```
+Each notebook has settings at the top (paths, hyperparameters) — edit those to match your setup, then run all cells.
 
 ---
 

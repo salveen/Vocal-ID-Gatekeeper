@@ -9,6 +9,13 @@ __pycache__/
 *$py.class
 .web
 
+raw_audio/
+training_data/
+pretrained_models/
+fine_tuned_model/
+eval_data/
+
+
 # C extensions
 *.so
 

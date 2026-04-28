@@ -1,9 +1,16 @@
-"""Speaker embedding extraction using SpeechBrain's pretrained ECAPA-TDNN."""
+"""Speaker embedding extraction using SpeechBrain's pretrained ECAPA-TDNN.
+
+If a fine-tuned projection head is available (see config.fine_tuned_checkpoint),
+it is loaded on top of the frozen pretrained backbone and applied to every
+embedding before normalization. This is the deployment path used by enrollment
+and authentication.
+"""
 
 from __future__ import annotations
 
 import logging
 import threading
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -31,20 +38,62 @@ _hf_hub.hf_hub_download = _patched_hf_download
 from speechbrain.inference.speaker import SpeakerRecognition
 
 from vocal_id_gatekeeper.config import settings
+from vocal_id_gatekeeper.training_utils import ProjectionHead
 
 logger = logging.getLogger(__name__)
 
 _lock = threading.Lock()
 _model: SpeakerRecognition | None = None
+_projection: ProjectionHead | None = None  # None if fine-tuned head is not available
 
 
-def _get_model() -> SpeakerRecognition:
-    global _model
+def _load_projection_head() -> ProjectionHead | None:
+    """Load the fine-tuned projection head if configured and present.
+
+    Returns None if `use_fine_tuned` is False or the checkpoint file is missing.
+    Failures during load are logged and return None — we always fall back to
+    the pretrained-only path rather than crashing the app.
+    """
+    if not getattr(settings, "use_fine_tuned", False):
+        return None
+    ckpt_path = getattr(settings, "fine_tuned_checkpoint", None)
+    if not ckpt_path:
+        return None
+    p = Path(ckpt_path)
+    if not p.exists():
+        logger.info("Fine-tuned checkpoint %s not found; using pretrained only.", p)
+        return None
+    try:
+        ckpt = torch.load(str(p), map_location="cpu", weights_only=True)
+    except Exception:  # weights_only=True can fail for older torch / pickled checkpoints
+        ckpt = torch.load(str(p), map_location="cpu")
+
+    if "projection_state_dict" not in ckpt:
+        logger.warning(
+            "Checkpoint %s has no 'projection_state_dict' (likely from the old "
+            "ArcFace training pipeline). Using pretrained only — re-run training.ipynb.",
+            p,
+        )
+        return None
+
+    head = ProjectionHead()
+    head.load_state_dict(ckpt["projection_state_dict"])
+    head.eval()
+    epoch = ckpt.get("epoch", "?")
+    val_eer = ckpt.get("val_eer", None)
+    eer_str = f"{val_eer * 100:.2f}%" if isinstance(val_eer, (int, float)) else "?"
+    logger.info("Loaded fine-tuned projection head from %s (epoch=%s, val_eer=%s)",
+                p, epoch, eer_str)
+    return head
+
+
+def _get_model() -> tuple[SpeakerRecognition, ProjectionHead | None]:
+    global _model, _projection
     if _model is not None:
-        return _model
+        return _model, _projection
     with _lock:
         if _model is not None:
-            return _model
+            return _model, _projection
         logger.info(
             "Loading ECAPA-TDNN model from %s (cache: %s)",
             settings.model_source,
@@ -55,7 +104,19 @@ def _get_model() -> SpeakerRecognition:
             savedir=settings.model_cache_dir,
         )
         logger.info("ECAPA-TDNN model loaded successfully.")
-        return _model
+        _projection = _load_projection_head()
+        return _model, _projection
+
+
+def _encode_tensor(wav: torch.Tensor) -> np.ndarray:
+    """tensor → 192-d L2-normalized numpy embedding (with projection if loaded)."""
+    model, projection = _get_model()
+    with torch.no_grad():
+        emb = model.encode_batch(wav).squeeze(1)            # (1, 1, 192) → (1, 192)
+        emb = torch.nn.functional.normalize(emb, dim=-1)    # required: ECAPA output is not unit-norm
+        if projection is not None:
+            emb = projection(emb)                           # residual + L2-normalize inside head
+    return emb.squeeze(0).cpu().numpy()
 
 
 def encode(signal: np.ndarray, sr: int = 16000) -> np.ndarray:
@@ -73,21 +134,8 @@ def encode(signal: np.ndarray, sr: int = 16000) -> np.ndarray:
     if signal.size == 0:
         raise ValueError("Cannot encode empty audio signal.")
 
-    model = _get_model()
     wav = torch.from_numpy(signal).unsqueeze(0).float()
-
-    with torch.no_grad():
-        embedding = model.encode_batch(wav)
-
-    # Shape: (1, 1, 192) → (192,)
-    emb = embedding.squeeze().cpu().numpy()
-
-    # L2-normalize
-    norm = np.linalg.norm(emb)
-    if norm > 0:
-        emb = emb / norm
-
-    return emb
+    return _encode_tensor(wav)
 
 
 def encode_multiple(signals: list[np.ndarray], sr: int = 16000) -> np.ndarray:
@@ -106,15 +154,13 @@ def encode_multiple(signals: list[np.ndarray], sr: int = 16000) -> np.ndarray:
 
 
 def verify(signal_a: np.ndarray, signal_b: np.ndarray) -> tuple[float, bool]:
-    """Compare two audio signals and return (score, prediction).
+    """Compare two audio signals and return (cosine_similarity, prediction).
 
-    Uses SpeechBrain's built-in verification method.
+    Uses our `encode()` (which includes the fine-tuned projection head) so the
+    score is always consistent with enrollment-time embeddings.
     """
-    model = _get_model()
-    wav_a = torch.from_numpy(signal_a).unsqueeze(0).float()
-    wav_b = torch.from_numpy(signal_b).unsqueeze(0).float()
-
-    with torch.no_grad():
-        score, prediction = model.verify_batch(wav_a, wav_b)
-
-    return float(score.item()), bool(prediction.item())
+    emb_a = encode(signal_a)
+    emb_b = encode(signal_b)
+    score = float(np.dot(emb_a, emb_b))
+    prediction = score >= (1.0 - settings.similarity_threshold)
+    return score, bool(prediction)

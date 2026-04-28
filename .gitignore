@@ -14,7 +14,8 @@ training_data/
 pretrained_models/
 fine_tuned_model/
 eval_data/
-
+augmentation_data/
+.claude
 
 # C extensions
 *.so

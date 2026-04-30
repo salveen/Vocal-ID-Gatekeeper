@@ -1,0 +1,142 @@
+# Speaker sources for the fine-tuning dataset.
+#
+# Each entry is one single-speaker YouTube video. Multiple entries with the
+# same speaker label are merged — useful when one video is too short.
+#
+# Diversity targets: mix of gender, accent, age, speaking pace.
+# Pipeline: youtube_preprocessing.ipynb reads this file, downloads audio,
+# runs Silero VAD, chunks into 3-second segments, splits 70% training / 30% eval.
+#
+# Verify a URL before adding it:
+#   yt-dlp --no-download --get-title "https://www.youtube.com/watch?v=VIDEO_ID"
+
+sources:
+
+  # ── Original 8 (verified working) ───────────────────────────────────────
+  - url: "https://www.youtube.com/watch?v=BISYLjdzXrY"
+    speaker: "speaker_1"
+
+  - url: "https://www.youtube.com/watch?v=r6zFZQm0hcc"
+    speaker: "speaker_2"
+
+  - url: "https://www.youtube.com/watch?v=4FDud9Lj5HY"
+    speaker: "speaker_2"   # second video — more audio for speaker_2
+
+  - url: "https://www.youtube.com/watch?v=1j0X9QMF--M"
+    speaker: "speaker_3"
+
+  - url: "https://www.youtube.com/watch?v=1aA1WGON49E"
+    speaker: "speaker_4"
+
+  - url: "https://www.youtube.com/watch?v=Ysqu3es1NyE"
+    speaker: "speaker_5"
+
+  - url: "https://www.youtube.com/watch?v=i5Q02YX2VTw"
+    speaker: "speaker_6"
+
+  - url: "https://www.youtube.com/watch?v=fLeJJPxua3E"
+    speaker: "speaker_7"
+
+  - url: "https://www.youtube.com/watch?v=ZU0f8_C5Pm0"
+    speaker: "speaker_8"
+
+  # ── TED Talks — diverse single speakers ─────────────────────────────────
+  # One speaker per video. TED URLs on the official channel are very stable.
+
+  - url: "https://www.youtube.com/watch?v=iG9CE55wbtY"
+    speaker: "speaker_9"
+    notes: "Sir Ken Robinson | British male | measured academic pace"
+
+  - url: "https://www.youtube.com/watch?v=qp0HIF3SfI4"
+    speaker: "speaker_10"
+    notes: "Simon Sinek | British-American male | motivational cadence"
+
+  - url: "https://www.youtube.com/watch?v=iCvmsMzlF7o"
+    speaker: "speaker_11"
+    notes: "Brene Brown | US female, Texas accent | storytelling"
+
+  - url: "https://www.youtube.com/watch?v=Ks-_Mh1QhMc"
+    speaker: "speaker_12"
+    notes: "Amy Cuddy | US female | deliberate, clear diction"
+
+  - url: "https://www.youtube.com/watch?v=D9Ihs241zeg"
+    speaker: "speaker_13"
+    notes: "Chimamanda Ngozi Adichie | Nigerian female | distinctive accent"
+
+  - url: "https://www.youtube.com/watch?v=UyyjU8fzEYU"
+    speaker: "speaker_14"
+    notes: "Jill Bolte Taylor | US female | expressive, wide pitch range"
+
+  - url: "https://www.youtube.com/watch?v=rrkrvAUbU9Y"
+    speaker: "speaker_15"
+    notes: "Dan Pink | US male | conversational"
+
+  - url: "https://www.youtube.com/watch?v=hVimVzgtD6w"
+    speaker: "speaker_16"
+    notes: "Hans Rosling | Swedish male | strong accent, fast pace"
+
+  - url: "https://www.youtube.com/watch?v=arj7oStGLkU"
+    speaker: "speaker_17"
+    notes: "Tim Urban | US male | deadpan, comedic timing"
+
+  - url: "https://www.youtube.com/watch?v=VO6XEQIsCoM"
+    speaker: "speaker_18"
+    notes: "Barry Schwartz | US male | professorial"
+
+  - url: "https://www.youtube.com/watch?v=LenSKVTOCiU"
+    speaker: "speaker_19"
+    notes: "Sal Khan | US male (South Asian-American) | calm, tutorial pace"
+
+  - url: "https://www.youtube.com/watch?v=IgKWPdJWuBQ"
+    speaker: "speaker_20"
+    notes: "Elon Musk | South African-Canadian male | distinctive cadence"
+
+  - url: "https://www.youtube.com/watch?v=VaJLu4QKDHQ"
+    speaker: "speaker_21"
+    notes: "Susan Cain | US female | quiet, thoughtful"
+
+  - url: "https://www.youtube.com/watch?v=fxbCK4Ac1S8"
+    speaker: "speaker_22"
+    notes: "Adam Grant | US male | energetic"
+
+  - url: "https://www.youtube.com/watch?v=nWPTjbU4XWM"
+    speaker: "speaker_23"
+    notes: "Yuval Noah Harari | Israeli male | accented English"
+
+  - url: "https://www.youtube.com/watch?v=szFkFcTGgBY"
+    speaker: "speaker_24"
+    notes: "Malala Yousafzai | Pakistani female | deliberate, accented"
+
+  - url: "https://www.youtube.com/watch?v=kN_2PFHMul8"
+    speaker: "speaker_25"
+    notes: "Elizabeth Gilbert | US female | warm, narrative style"
+
+  - url: "https://www.youtube.com/watch?v=R0JKCYZ8hng"
+    speaker: "speaker_26"
+    notes: "Malcolm Gladwell | Canadian-Jamaican male | storytelling"
+
+  - url: "https://www.youtube.com/watch?v=GiPe1OiKQuk"
+    speaker: "speaker_27"
+    notes: "BJ Fogg | US male | structured, behavioral scientist"
+
+  - url: "https://www.youtube.com/watch?v=JXeJANDKwDc"
+    speaker: "speaker_28"
+    notes: "Nick Bostrom | Swedish male | measured, philosophical"
+
+  - url: "https://www.youtube.com/watch?v=c0KYU2j0TM4"
+    speaker: "speaker_29"
+    notes: "David Blaine | US male | soft, understated"
+
+  - url: "https://www.youtube.com/watch?v=bHSKJkGpHHo"
+    speaker: "speaker_30"
+    notes: "Steven Levitt | US male | academic, Chicago accent"
+
+  # ── Add more speakers here ───────────────────────────────────────────────
+  # Format:
+  #   - url: "https://www.youtube.com/watch?v=VIDEO_ID"
+  #     speaker: "speaker_31"
+  #     notes: "Name | accent/gender | style"
+  #
+  # Good sources: TED/TEDx (search "ted talk [topic]"), Big Think interviews,
+  # podcast solo episodes. Avoid panels/interviews with overlapping speakers.
+  # Target 10+ min of clean speech per speaker -> 50-200 segments each.

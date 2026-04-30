@@ -36,16 +36,17 @@ class ProjectionHead(nn.Module):
     few optimization steps.
     """
 
-    def __init__(self, embed_dim: int = EMBED_DIM, hidden: int = PROJ_HIDDEN):
+    def __init__(self, embed_dim: int = EMBED_DIM, hidden: int = PROJ_HIDDEN, dropout: float = 0.1):
         super().__init__()
         self.fc1 = nn.Linear(embed_dim, hidden)
         self.bn = nn.BatchNorm1d(hidden)
+        self.dropout = nn.Dropout(dropout)
         self.fc2 = nn.Linear(hidden, embed_dim)
         nn.init.zeros_(self.fc2.weight)
         nn.init.zeros_(self.fc2.bias)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        h = F.relu(self.bn(self.fc1(x)))
+        h = self.dropout(F.relu(self.bn(self.fc1(x))))
         return F.normalize(x + self.fc2(h), dim=-1)
 
 
